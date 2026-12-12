@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">BlackHole</string>
+    <string name="api_info">Bu uygulama herkese açık <b>serviceName</b> API hizmetini kullanır. Uygulama bağımsızdır ve API sağlayıcısıyla ilişkili değildir.</string>
+    <string name="platforms">YouTube Shorts, TikTok, Facebook (Herkese açık içerikler), Instagram, Twitter (X), Snapchat, Reddit, Pinterest, Twitch ve daha fazlası</string>
+    <string name="tap_to_download">İndirmek için kara deliğe dokunun.</string>
+    <string name="download_button_desc">Videoyu İndir</string>
+    <string name="loading_desc">İndiriliyor</string>
+</resources>
