@@ -29,6 +29,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
 import com.jetradarmobile.snowfall.SnowfallView
 import kotlinx.coroutines.launch
@@ -37,6 +39,9 @@ import java.util.Calendar
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: DownloadViewModel by viewModels()
+
+    private lateinit var chipMp3: Chip
+    private lateinit var qualityChipGroup: ChipGroup
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +87,14 @@ class MainActivity : AppCompatActivity() {
         val statusText: TextView = findViewById(R.id.statusText)
         val downloadInfoText: TextView = findViewById(R.id.downloadInfoText)
         val loadingGif: ImageView = findViewById(R.id.loadingGif)
+        val formatChipGroup: ChipGroup = findViewById(R.id.formatChipGroup)
+        chipMp3 = findViewById(R.id.chipMp3)
+        qualityChipGroup = findViewById(R.id.qualityChipGroup)
+
+        formatChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            val isMp3 = checkedIds.contains(R.id.chipMp3)
+            qualityChipGroup.visibility = if (isMp3) View.GONE else View.VISIBLE
+        }
 
         Glide.with(this)
             .asGif()
@@ -189,7 +202,11 @@ class MainActivity : AppCompatActivity() {
                                 } else {
                                     foundUrl
                                 }
-                                viewModel.downloadVideo(finalUrl)
+                                viewModel.downloadVideo(
+                                    videoUrl = finalUrl,
+                                    videoQuality = getSelectedQuality(),
+                                    isAudioOnly = chipMp3.isChecked
+                                )
                             } catch (e: Exception) {
                                 Log.e("MainActivity", "Error resolving redirect: ${e.message}")
                                 Toast.makeText(this@MainActivity, "Bağlantı çözümlenemedi.", Toast.LENGTH_SHORT).show()
@@ -208,22 +225,42 @@ class MainActivity : AppCompatActivity() {
 
         viewModel.isButtonEnabled.observe(this) { enabled ->
             downloadButton.isEnabled = enabled
+            for (i in 0 until formatChipGroup.childCount) {
+                formatChipGroup.getChildAt(i).isEnabled = enabled
+            }
+            for (i in 0 until qualityChipGroup.childCount) {
+                qualityChipGroup.getChildAt(i).isEnabled = enabled
+            }
         }
 
         handleIncomingShare(intent)
 
-        viewModel.downloadedVideoUri.observe(this) { uri ->
-            uri?.let { videoUri ->
-                showVideoSnackbar(videoUri)
+        viewModel.downloadedMedia.observe(this) { media ->
+            media?.let { (mediaUri, isAudio) ->
+                showMediaSnackbar(mediaUri, isAudio)
             }
         }
     }
 
-    @SuppressLint("ResourceType")
-    private fun showVideoSnackbar(videoUri: Uri) {
-        val rootView = findViewById<View>(android.R.id.content)
+    private fun getSelectedQuality(): String {
+        return when (qualityChipGroup.checkedChipId) {
+            R.id.chip1080 -> "1080"
+            R.id.chip720 -> "720"
+            R.id.chip480 -> "480"
+            else -> "max"
+        }
+    }
 
-        val snackbar = Snackbar.make(rootView, "İndirilen videoyu görüntülemek için dokunun.", Snackbar.LENGTH_INDEFINITE)
+    @SuppressLint("ResourceType")
+    private fun showMediaSnackbar(mediaUri: Uri, isAudio: Boolean) {
+        val rootView = findViewById<View>(android.R.id.content)
+        val message = if (isAudio) {
+            "İndirilen MP3 dosyasını açmak için dokunun."
+        } else {
+            "İndirilen videoyu görüntülemek için dokunun."
+        }
+
+        val snackbar = Snackbar.make(rootView, message, Snackbar.LENGTH_INDEFINITE)
 
         val isDarkTheme = (resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -275,7 +312,7 @@ class MainActivity : AppCompatActivity() {
 
         snackbar.setAction("Aç") {
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(videoUri, "video/*")
+                setDataAndType(mediaUri, if (isAudio) "audio/*" else "video/*")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(intent)
@@ -314,7 +351,11 @@ class MainActivity : AppCompatActivity() {
                                 viewModel.resolveRedirect(foundUrl)
                             } else foundUrl
 
-                            viewModel.downloadVideo(finalUrl)
+                            viewModel.downloadVideo(
+                                videoUrl = finalUrl,
+                                videoQuality = getSelectedQuality(),
+                                isAudioOnly = chipMp3.isChecked
+                            )
                         } catch (e: Exception) {
                             Log.e("MainActivity", "Error resolving redirect: ${e.message}")
                             Toast.makeText(this@MainActivity, "Bağlantı çözümlenemedi.", Toast.LENGTH_SHORT).show()

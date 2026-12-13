@@ -40,8 +40,8 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     private val _isButtonEnabled = MutableLiveData(true)
     val isButtonEnabled: LiveData<Boolean> = _isButtonEnabled
 
-    private val _downloadedVideoUri = MutableLiveData<Uri?>()
-    val downloadedVideoUri: LiveData<Uri?> = _downloadedVideoUri
+    private val _downloadedMedia = MutableLiveData<Pair<Uri, Boolean>?>()
+    val downloadedMedia: LiveData<Pair<Uri, Boolean>?> = _downloadedMedia
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
@@ -61,7 +61,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         cobaltApiUrl = url
     }
 
-    fun downloadVideo(videoUrl: String) {
+    fun downloadVideo(videoUrl: String, videoQuality: String = "max", isAudioOnly: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             _downloadStatus.postValue("Bağlantı alınıyor...")
             _downloadProgress.postValue(0)
@@ -77,7 +77,12 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
 
                 val jsonBody = JsonObject().apply {
                     addProperty("url", videoUrl)
-                    addProperty("videoQuality", "max")
+                    if (isAudioOnly) {
+                        addProperty("downloadMode", "audio")
+                        addProperty("audioFormat", "mp3")
+                    } else {
+                        addProperty("videoQuality", videoQuality)
+                    }
                 }.toString().toRequestBody("application/json".toMediaType())
 
                 val request = Request.Builder()
@@ -100,14 +105,20 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                 val downloadUrl = cobaltResponse.get("url")?.asString
                 val rawFilename = cobaltResponse.get("filename")?.asString
                 val filename = if (rawFilename.isNullOrBlank()) {
-                    "Video İndirici_${System.currentTimeMillis()}.mp4"
+                    if (isAudioOnly) "Video İndirici_${System.currentTimeMillis()}.mp3"
+                    else "Video İndirici_${System.currentTimeMillis()}.mp4"
                 } else {
-                    "Video İndirici - $rawFilename"
+                    val base = "Video İndirici - $rawFilename"
+                    if (isAudioOnly && !base.endsWith(".mp3", ignoreCase = true)) {
+                        base.substringBeforeLast(".") + ".mp3"
+                    } else {
+                        base
+                    }
                 }
 
                 if (downloadUrl != null) {
                     _isDownloading.postValue(true)
-                    downloadFile(downloadUrl, filename)
+                    downloadFile(downloadUrl, filename, isAudioOnly)
                 } else {
                     _downloadStatus.postValue("İndirme bağlantısı alınamadı.")
                     _isDownloading.postValue(false)
@@ -123,7 +134,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun downloadFile(url: String, filename: String) {
+    private suspend fun downloadFile(url: String, filename: String, isAudioOnly: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _downloadStatus.postValue("İndiriliyor...")
@@ -135,22 +146,40 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                 val totalBytes = body.contentLength()
 
                 val context = getApplication<Application>().applicationContext
-                val videoCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val mediaCollection = if (isAudioOnly) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    } else {
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    }
                 } else {
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    } else {
+                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    }
                 }
 
-                val contentValues = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, filename)
-                    put(MediaStore.Video.Media.MIME_TYPE, body.contentType()?.toString() ?: "video/mp4")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + File.separator + "Video İndirici")
+                val contentValues = if (isAudioOnly) {
+                    ContentValues().apply {
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, filename)
+                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + File.separator + "Video İndirici")
+                        }
+                    }
+                } else {
+                    ContentValues().apply {
+                        put(MediaStore.Video.Media.DISPLAY_NAME, filename)
+                        put(MediaStore.Video.Media.MIME_TYPE, body.contentType()?.toString() ?: "video/mp4")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + File.separator + "Video İndirici")
+                        }
                     }
                 }
 
                 val resolver = context.contentResolver
-                val uri = resolver.insert(videoCollection, contentValues)
+                val uri = resolver.insert(mediaCollection, contentValues)
                     ?: throw IOException("Could not create file.")
 
                 resolver.openOutputStream(uri)?.use { outputStream ->
@@ -179,12 +208,12 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
-                _downloadedVideoUri.postValue(uri)
+                _downloadedMedia.postValue(Pair(uri, isAudioOnly))
                 _downloadStatus.postValue("İndirme tamamlandı!")
 
             } catch (e: Exception) {
                 Log.e("DownloadViewModel", "Error while saving file: ${e.message}")
-                _downloadStatus.postValue("Video kaydedilemedi.")
+                _downloadStatus.postValue(if (isAudioOnly) "Ses dosyası kaydedilemedi." else "Video kaydedilemedi.")
             } finally {
                 _isDownloading.postValue(false)
                 _isButtonEnabled.postValue(true)
