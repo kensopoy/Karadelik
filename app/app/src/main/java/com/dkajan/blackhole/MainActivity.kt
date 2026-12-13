@@ -316,14 +316,27 @@ class MainActivity : AppCompatActivity() {
                     val foundUrl = matcher.group()
                     if (foundUrl != lastCapturedUrl) {
                         lastCapturedUrl = foundUrl
-                        Toast.makeText(this, "Kopyalanan bağlantı yakalandı!", Toast.LENGTH_SHORT).show()
-                        triggerDownload(foundUrl)
+                        showLinkPopup(foundUrl)
                     }
                 }
             }
         } catch (e: Exception) {
             Log.e("MainActivity", "Clipboard auto-capture error: ${e.message}")
         }
+    }
+
+    private var linkPopupDialog: AlertDialog? = null
+
+    private fun showLinkPopup(foundUrl: String) {
+        if (linkPopupDialog?.isShowing == true) return
+        linkPopupDialog = AlertDialog.Builder(this)
+            .setTitle("Bağlantı Yakalandı")
+            .setMessage("Panoda yeni bir bağlantı bulundu:\n\n$foundUrl\n\nİndirmek ister misiniz?")
+            .setPositiveButton("İNDİR") { _, _ ->
+                triggerDownload(foundUrl)
+            }
+            .setNegativeButton("İPTAL", null)
+            .show()
     }
 
     private fun startDownloadFromClipboard(showEmptyMessages: Boolean) {
