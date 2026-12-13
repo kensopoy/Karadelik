@@ -12,7 +12,7 @@
         android:id="@+id/itemCheckBox"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:buttonTint="#00FF66"
+        android:buttonTint="#064E33"
         android:focusable="false"
         android:focusableInTouchMode="false" />
 
@@ -22,7 +22,7 @@
         android:layout_height="28dp"
         android:layout_marginStart="4dp"
         android:src="@drawable/ic_video"
-        app:tint="#00FF66" />
+        app:tint="#064E33" />
 
     <LinearLayout
         android:id="@+id/itemInfoLayout"
@@ -38,7 +38,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="#FFFFFF"
+            android:textColor="#052E1E"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -47,7 +47,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="#80FFB0"
+            android:textColor="#4B6658"
             android:textSize="12sp" />
 
     </LinearLayout>
@@ -60,7 +60,7 @@
         android:contentDescription="Paylaş"
         android:padding="8dp"
         android:src="@drawable/ic_share"
-        app:tint="#00FF66" />
+        app:tint="#064E33" />
 
     <ImageButton
         android:id="@+id/btnItemDelete"
@@ -70,6 +70,6 @@
         android:contentDescription="Sil"
         android:padding="8dp"
         android:src="@drawable/ic_delete"
-        app:tint="#FF6B6B" />
+        app:tint="#C62828" />
 
 </LinearLayout>

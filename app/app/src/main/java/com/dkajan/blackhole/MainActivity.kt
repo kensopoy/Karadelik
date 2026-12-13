@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -40,12 +41,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
@@ -53,9 +53,14 @@ class MainActivity : AppCompatActivity() {
 
     private val viewModel: DownloadViewModel by viewModels()
 
-    private lateinit var chipMp3: Chip
-    private lateinit var qualityChipGroup: ChipGroup
+    private var isAudioOnly = false
+    private var selectedQuality = "max"
     private var onMediaDeletedCallback: (() -> Unit)? = null
+
+    private lateinit var btnFormatVideo: MaterialButton
+    private lateinit var btnFormatMp3: MaterialButton
+    private lateinit var qualityCard: MaterialCardView
+    private lateinit var qualityButtons: List<Pair<MaterialButton, String>>
 
     private val deleteLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -77,10 +82,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        window.statusBarColor = Color.parseColor("#030804")
-        window.navigationBarColor = Color.parseColor("#030804")
+        window.statusBarColor = Color.parseColor("#043B24")
+        window.navigationBarColor = Color.parseColor("#043B24")
 
-        val downloadButton: Button = findViewById(R.id.downloadButton)
+        val downloadCard: MaterialCardView = findViewById(R.id.downloadButton)
+        val statusIcon: ImageView = findViewById(R.id.statusIcon)
         val backButton: Button = findViewById(R.id.backButton)
         val exitButton: Button = findViewById(R.id.exitButton)
         val videosButton: Button = findViewById(R.id.videosButton)
@@ -89,9 +95,37 @@ class MainActivity : AppCompatActivity() {
         val statusText: TextView = findViewById(R.id.statusText)
         val downloadInfoText: TextView = findViewById(R.id.downloadInfoText)
         val loadingGif: ImageView = findViewById(R.id.loadingGif)
-        val formatChipGroup: ChipGroup = findViewById(R.id.formatChipGroup)
-        chipMp3 = findViewById(R.id.chipMp3)
-        qualityChipGroup = findViewById(R.id.qualityChipGroup)
+
+        btnFormatVideo = findViewById(R.id.btnFormatVideo)
+        btnFormatMp3 = findViewById(R.id.btnFormatMp3)
+        qualityCard = findViewById(R.id.qualityCard)
+
+        qualityButtons = listOf(
+            findViewById<MaterialButton>(R.id.btnQualityMax) to "max",
+            findViewById<MaterialButton>(R.id.btnQuality1080) to "1080",
+            findViewById<MaterialButton>(R.id.btnQuality720) to "720",
+            findViewById<MaterialButton>(R.id.btnQuality480) to "480"
+        )
+
+        updateFormatButtonsUI()
+        updateQualityButtonsUI()
+
+        btnFormatVideo.setOnClickListener {
+            isAudioOnly = false
+            updateFormatButtonsUI()
+        }
+
+        btnFormatMp3.setOnClickListener {
+            isAudioOnly = true
+            updateFormatButtonsUI()
+        }
+
+        qualityButtons.forEach { (btn, quality) ->
+            btn.setOnClickListener {
+                selectedQuality = quality
+                updateQualityButtonsUI()
+            }
+        }
 
         backButton.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
@@ -114,11 +148,6 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        formatChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            val isMp3 = checkedIds.contains(R.id.chipMp3)
-            qualityChipGroup.visibility = if (isMp3) View.GONE else View.VISIBLE
-        }
-
         Glide.with(this)
             .asGif()
             .load(R.drawable.blackhole)
@@ -131,6 +160,13 @@ class MainActivity : AppCompatActivity() {
 
         viewModel.downloadStatus.observe(this, Observer { status ->
             statusText.text = status
+            if (status == "İndirme tamamlandı!") {
+                statusIcon.setImageResource(R.drawable.ic_check_circle)
+                statusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#0B7A3E"))
+            } else {
+                statusIcon.setImageResource(R.drawable.download)
+                statusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#064E33"))
+            }
         })
 
         viewModel.downloadProgress.observe(this, Observer { progress ->
@@ -149,20 +185,11 @@ class MainActivity : AppCompatActivity() {
         })
 
         viewModel.isDownloading.observe(this, Observer { isDownloading ->
-            downloadButton.isEnabled = !isDownloading
+            downloadCard.isEnabled = !isDownloading
 
             val viewsToAnimateIn = listOf(loadingGif, progressBar, percentText, downloadInfoText)
             if (isDownloading) {
-                downloadButton.animate()
-                    .scaleX(0f)
-                    .scaleY(0f)
-                    .alpha(0f)
-                    .setDuration(300)
-                    .withEndAction {
-                        downloadButton.visibility = View.GONE
-                    }
-                    .start()
-
+                statusIcon.visibility = View.GONE
                 viewsToAnimateIn.forEach { view ->
                     view.apply {
                         visibility = View.VISIBLE
@@ -173,7 +200,7 @@ class MainActivity : AppCompatActivity() {
                             .scaleX(1f)
                             .scaleY(1f)
                             .alpha(1f)
-                            .setDuration(500)
+                            .setDuration(400)
                             .start()
                     }
                 }
@@ -183,29 +210,17 @@ class MainActivity : AppCompatActivity() {
                         .scaleX(0f)
                         .scaleY(0f)
                         .alpha(0f)
-                        .setDuration(400)
+                        .setDuration(300)
                         .withEndAction {
                             view.visibility = View.GONE
                         }
                         .start()
                 }
-
-                downloadButton.apply {
-                    visibility = View.VISIBLE
-                    scaleX = 0f
-                    scaleY = 0f
-                    alpha = 0f
-                    animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .alpha(1f)
-                        .setDuration(400)
-                        .start()
-                }
+                statusIcon.visibility = View.VISIBLE
             }
         })
 
-        downloadButton.setOnClickListener {
+        downloadCard.setOnClickListener {
             val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             if (clipboardManager.hasPrimaryClip() &&
                 clipboardManager.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
@@ -227,8 +242,8 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 viewModel.downloadVideo(
                                     videoUrl = finalUrl,
-                                    videoQuality = getSelectedQuality(),
-                                    isAudioOnly = chipMp3.isChecked
+                                    videoQuality = selectedQuality,
+                                    isAudioOnly = isAudioOnly
                                 )
                             } catch (e: Exception) {
                                 Log.e("MainActivity", "Error resolving redirect: ${e.message}")
@@ -247,13 +262,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         viewModel.isButtonEnabled.observe(this) { enabled ->
-            downloadButton.isEnabled = enabled
-            for (i in 0 until formatChipGroup.childCount) {
-                formatChipGroup.getChildAt(i).isEnabled = enabled
-            }
-            for (i in 0 until qualityChipGroup.childCount) {
-                qualityChipGroup.getChildAt(i).isEnabled = enabled
-            }
+            downloadCard.isEnabled = enabled
+            btnFormatVideo.isEnabled = enabled
+            btnFormatMp3.isEnabled = enabled
+            qualityButtons.forEach { (btn, _) -> btn.isEnabled = enabled }
         }
 
         handleIncomingShare(intent)
@@ -262,6 +274,57 @@ class MainActivity : AppCompatActivity() {
             media?.let { (mediaUri, isAudio) ->
                 showMediaSnackbar(mediaUri, isAudio)
             }
+        }
+    }
+
+    private fun updateFormatButtonsUI() {
+        val activeBg = ColorStateList.valueOf(Color.parseColor("#064E33"))
+        val inactiveBg = ColorStateList.valueOf(Color.parseColor("#FFFDF8"))
+        val activeBorder = ColorStateList.valueOf(Color.parseColor("#064E33"))
+        val inactiveBorder = ColorStateList.valueOf(Color.parseColor("#C8C2B4"))
+        val white = Color.WHITE
+        val darkText = Color.parseColor("#052E1E")
+
+        if (!isAudioOnly) {
+            btnFormatVideo.backgroundTintList = activeBg
+            btnFormatVideo.strokeColor = activeBorder
+            btnFormatVideo.setTextColor(white)
+            btnFormatVideo.iconTint = ColorStateList.valueOf(white)
+
+            btnFormatMp3.backgroundTintList = inactiveBg
+            btnFormatMp3.strokeColor = inactiveBorder
+            btnFormatMp3.setTextColor(darkText)
+            btnFormatMp3.iconTint = ColorStateList.valueOf(darkText)
+
+            qualityCard.visibility = View.VISIBLE
+        } else {
+            btnFormatMp3.backgroundTintList = activeBg
+            btnFormatMp3.strokeColor = activeBorder
+            btnFormatMp3.setTextColor(white)
+            btnFormatMp3.iconTint = ColorStateList.valueOf(white)
+
+            btnFormatVideo.backgroundTintList = inactiveBg
+            btnFormatVideo.strokeColor = inactiveBorder
+            btnFormatVideo.setTextColor(darkText)
+            btnFormatVideo.iconTint = ColorStateList.valueOf(darkText)
+
+            qualityCard.visibility = View.GONE
+        }
+    }
+
+    private fun updateQualityButtonsUI() {
+        val activeBg = ColorStateList.valueOf(Color.parseColor("#064E33"))
+        val inactiveBg = ColorStateList.valueOf(Color.parseColor("#FFFDF8"))
+        val activeBorder = ColorStateList.valueOf(Color.parseColor("#064E33"))
+        val inactiveBorder = ColorStateList.valueOf(Color.parseColor("#C8C2B4"))
+        val white = Color.WHITE
+        val darkText = Color.parseColor("#052E1E")
+
+        qualityButtons.forEach { (btn, quality) ->
+            val selected = (quality == selectedQuality)
+            btn.backgroundTintList = if (selected) activeBg else inactiveBg
+            btn.strokeColor = if (selected) activeBorder else inactiveBorder
+            btn.setTextColor(if (selected) white else darkText)
         }
     }
 
@@ -408,9 +471,9 @@ class MainActivity : AppCompatActivity() {
         val dm = resources.displayMetrics
         dialog.window?.setLayout((dm.widthPixels * 0.94).toInt(), (dm.heightPixels * 0.82).toInt())
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
-            setColor(Color.parseColor("#08120A"))
+            setColor(Color.parseColor("#FAF5E8"))
             cornerRadius = 36f
-            setStroke(3, Color.parseColor("#00FF66"))
+            setStroke(3, Color.parseColor("#064E33"))
         })
 
         val titleText = dialog.findViewById<TextView>(R.id.dialogTitleText)
@@ -559,15 +622,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun getSelectedQuality(): String {
-        return when (qualityChipGroup.checkedChipId) {
-            R.id.chip1080 -> "1080"
-            R.id.chip720 -> "720"
-            R.id.chip480 -> "480"
-            else -> "max"
-        }
-    }
-
     @SuppressLint("ResourceType")
     private fun showMediaSnackbar(mediaUri: Uri, isAudio: Boolean) {
         val rootView = findViewById<View>(android.R.id.content)
@@ -579,13 +633,8 @@ class MainActivity : AppCompatActivity() {
 
         val snackbar = Snackbar.make(rootView, message, Snackbar.LENGTH_INDEFINITE)
 
-        val backgroundColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.getColor(this, android.R.color.system_accent1_500)
-        } else {
-            Color.parseColor("#0D2614")
-        }
-
-        val actionTextColor = Color.parseColor("#00FF66")
+        val backgroundColor = Color.parseColor("#064E33")
+        val actionTextColor = Color.parseColor("#FAF5E8")
 
         val snackbarView = snackbar.view
 
@@ -662,8 +711,8 @@ class MainActivity : AppCompatActivity() {
 
                             viewModel.downloadVideo(
                                 videoUrl = finalUrl,
-                                videoQuality = getSelectedQuality(),
-                                isAudioOnly = chipMp3.isChecked
+                                videoQuality = selectedQuality,
+                                isAudioOnly = isAudioOnly
                             )
                         } catch (e: Exception) {
                             Log.e("MainActivity", "Error resolving redirect: ${e.message}")
