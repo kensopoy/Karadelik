@@ -11,8 +11,8 @@ android {
         applicationId = "com.dkajan.blackhole"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.02"
+        versionCode = 4
+        versionName = "0.04"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

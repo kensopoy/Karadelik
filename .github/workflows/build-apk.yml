@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
@@ -27,8 +29,19 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug
 
+      - name: Rename APK
+        working-directory: .
+        run: cp app/app/build/outputs/apk/debug/app-debug.apk Video-Indirici-v0.04.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Video-Indirici-v0.02-APK
-          path: app/app/build/outputs/apk/debug/app-debug.apk
+          name: Video-Indirici-v0.04-APK
+          path: Video-Indirici-v0.04.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.04
+          name: Video İndirici v0.04
+          files: Video-Indirici-v0.04.apk

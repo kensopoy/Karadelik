@@ -1,6 +1,7 @@
 package com.dkajan.blackhole
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentUris
@@ -17,16 +18,25 @@ import android.util.Log
 import android.util.Patterns
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.animation.AnticipateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -45,11 +55,22 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var chipMp3: Chip
     private lateinit var qualityChipGroup: ChipGroup
+    private var onMediaDeletedCallback: (() -> Unit)? = null
+
+    private val deleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            Toast.makeText(this, "Seçilen dosya(lar) silindi.", Toast.LENGTH_SHORT).show()
+            onMediaDeletedCallback?.invoke()
+        }
+    }
 
     private data class SavedMediaItem(
         val title: String,
         val uri: Uri,
-        val isAudio: Boolean
+        val isAudio: Boolean,
+        val sizeBytes: Long
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +103,15 @@ class MainActivity : AppCompatActivity() {
 
         videosButton.setOnClickListener {
             showDownloadedMediaDialog()
+        }
+
+        val platformsText: TextView = findViewById(R.id.platformsText)
+        platformsText.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.supported_platforms_title)
+                .setMessage(R.string.supported_platforms_list)
+                .setPositiveButton("Tamam", null)
+                .show()
         }
 
         formatChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -235,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun queryDownloadedMedia(): List<SavedMediaItem> {
+    private fun queryDownloadedMedia(): MutableList<SavedMediaItem> {
         val items = mutableListOf<SavedMediaItem>()
         val resolver = contentResolver
 
@@ -253,7 +283,8 @@ class MainActivity : AppCompatActivity() {
 
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
-            MediaStore.MediaColumns.DISPLAY_NAME
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE
         )
 
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -273,10 +304,12 @@ class MainActivity : AppCompatActivity() {
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val name = cursor.getString(nameCol) ?: "Video"
-                    items.add(SavedMediaItem("🎬 $name", ContentUris.withAppendedId(videoUri, id), false))
+                    val size = cursor.getLong(sizeCol)
+                    items.add(SavedMediaItem(name, ContentUris.withAppendedId(videoUri, id), false, size))
                 }
             }
         } catch (e: Exception) {
@@ -293,10 +326,12 @@ class MainActivity : AppCompatActivity() {
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val name = cursor.getString(nameCol) ?: "Ses (MP3)"
-                    items.add(SavedMediaItem("🎵 $name", ContentUris.withAppendedId(audioUri, id), true))
+                    val size = cursor.getLong(sizeCol)
+                    items.add(SavedMediaItem(name, ContentUris.withAppendedId(audioUri, id), true, size))
                 }
             }
         } catch (e: Exception) {
@@ -306,34 +341,195 @@ class MainActivity : AppCompatActivity() {
         return items
     }
 
-    private fun showDownloadedMediaDialog() {
-        val items = queryDownloadedMedia()
-        val builder = AlertDialog.Builder(this)
-            .setTitle("Videolar & İndirilenler")
+    private fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0) return "0 KB"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1.0) String.format("%.1f MB", mb)
+        else String.format("%.0f KB", bytes / 1024.0)
+    }
 
-        if (items.isEmpty()) {
-            builder.setMessage("Henüz indirilen video veya MP3 bulunamadı.\n\nKayıt klasörleri:\n• Movies/Video İndirici\n• Music/Video İndirici")
-        } else {
-            val labels = items.map { it.title }.toTypedArray()
-            builder.setItems(labels) { _, which ->
-                val selected = items[which]
-                val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(selected.uri, if (selected.isAudio) "audio/*" else "video/*")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                try {
-                    startActivity(openIntent)
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Dosya açılamadı.", Toast.LENGTH_SHORT).show()
-                }
+    private fun openMediaItem(item: SavedMediaItem) {
+        val openIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(item.uri, if (item.isAudio) "audio/*" else "video/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(openIntent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Dosya açılamadı.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareMediaItem(item: SavedMediaItem) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = if (item.isAudio) "audio/*" else "video/*"
+            putExtra(Intent.EXTRA_STREAM, item.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(shareIntent, "Paylaş: ${item.title}"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Paylaşılamadı.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun deleteMediaItems(uris: List<Uri>, onDone: () -> Unit) {
+        val remainingForSystemPrompt = mutableListOf<Uri>()
+        var deletedCount = 0
+
+        for (uri in uris) {
+            try {
+                val rows = contentResolver.delete(uri, null, null)
+                if (rows > 0) deletedCount++ else remainingForSystemPrompt.add(uri)
+            } catch (e: SecurityException) {
+                remainingForSystemPrompt.add(uri)
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Delete error: ${e.message}")
             }
         }
 
-        builder.setNeutralButton("Klasörü Aç") { _, _ ->
-            openDownloadFolder()
+        if (remainingForSystemPrompt.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            onMediaDeletedCallback = onDone
+            val pendingIntent = MediaStore.createDeleteRequest(contentResolver, remainingForSystemPrompt)
+            deleteLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        } else {
+            if (deletedCount > 0) {
+                Toast.makeText(this, "$deletedCount dosya silindi.", Toast.LENGTH_SHORT).show()
+            }
+            onDone()
         }
-        builder.setPositiveButton("Kapat", null)
-        builder.show()
+    }
+
+    private fun showDownloadedMediaDialog() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(R.layout.dialog_videos)
+
+        val dm = resources.displayMetrics
+        dialog.window?.setLayout((dm.widthPixels * 0.94).toInt(), (dm.heightPixels * 0.82).toInt())
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(Color.parseColor("#08120A"))
+            cornerRadius = 36f
+            setStroke(3, Color.parseColor("#00FF66"))
+        })
+
+        val titleText = dialog.findViewById<TextView>(R.id.dialogTitleText)
+        val btnOpenFolder = dialog.findViewById<Button>(R.id.btnOpenFolder)
+        val btnSelectAll = dialog.findViewById<Button>(R.id.btnSelectAll)
+        val btnDeleteSelected = dialog.findViewById<Button>(R.id.btnDeleteSelected)
+        val btnClose = dialog.findViewById<Button>(R.id.btnCloseVideos)
+        val listView = dialog.findViewById<ListView>(R.id.videosListView)
+        val emptyText = dialog.findViewById<TextView>(R.id.emptyVideosText)
+        val bulkActionBar = dialog.findViewById<LinearLayout>(R.id.bulkActionBar)
+
+        var items = queryDownloadedMedia()
+        val selectedUris = mutableSetOf<Uri>()
+
+        lateinit var adapter: BaseAdapter
+
+        fun updateHeaderAndButtons() {
+            titleText.text = "Videolar ve MP3 (${items.size})"
+            val hasItems = items.isNotEmpty()
+            bulkActionBar.visibility = if (hasItems) View.VISIBLE else View.GONE
+            listView.visibility = if (hasItems) View.VISIBLE else View.GONE
+            emptyText.visibility = if (hasItems) View.GONE else View.VISIBLE
+
+            val selCount = selectedUris.size
+            btnDeleteSelected.isEnabled = selCount > 0
+            btnDeleteSelected.text = "Seçilenleri Sil ($selCount)"
+            btnSelectAll.text = if (hasItems && selCount == items.size) "Seçimi Kaldır" else "Tümünü Seç"
+        }
+
+        fun refreshList() {
+            items = queryDownloadedMedia()
+            selectedUris.retainAll(items.map { it.uri }.toSet())
+            adapter.notifyDataSetChanged()
+            updateHeaderAndButtons()
+        }
+
+        adapter = object : BaseAdapter() {
+            override fun getCount(): Int = items.size
+            override fun getItem(position: Int): SavedMediaItem = items[position]
+            override fun getItemId(position: Int): Long = position.toLong()
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val view = convertView ?: LayoutInflater.from(this@MainActivity)
+                    .inflate(R.layout.item_downloaded_media, parent, false)
+                val item = items[position]
+
+                val checkBox = view.findViewById<CheckBox>(R.id.itemCheckBox)
+                val icon = view.findViewById<ImageView>(R.id.itemTypeIcon)
+                val infoLayout = view.findViewById<LinearLayout>(R.id.itemInfoLayout)
+                val title = view.findViewById<TextView>(R.id.itemTitle)
+                val subtitle = view.findViewById<TextView>(R.id.itemSubtitle)
+                val btnShare = view.findViewById<ImageButton>(R.id.btnItemShare)
+                val btnDelete = view.findViewById<ImageButton>(R.id.btnItemDelete)
+
+                icon.setImageResource(if (item.isAudio) R.drawable.ic_music else R.drawable.ic_video)
+                title.text = item.title
+                val typeLabel = if (item.isAudio) "MP3 Ses" else "Video"
+                subtitle.text = "${formatFileSize(item.sizeBytes)} • $typeLabel"
+
+                checkBox.setOnCheckedChangeListener(null)
+                checkBox.isChecked = selectedUris.contains(item.uri)
+                checkBox.setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) selectedUris.add(item.uri) else selectedUris.remove(item.uri)
+                    updateHeaderAndButtons()
+                }
+
+                infoLayout.setOnClickListener { openMediaItem(item) }
+                icon.setOnClickListener { openMediaItem(item) }
+
+                btnShare.setOnClickListener { shareMediaItem(item) }
+
+                btnDelete.setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Dosyayı Sil")
+                        .setMessage("\"${item.title}\" silinsin mi?")
+                        .setPositiveButton("Sil") { _, _ ->
+                            deleteMediaItems(listOf(item.uri)) { refreshList() }
+                        }
+                        .setNegativeButton("İptal", null)
+                        .show()
+                }
+
+                return view
+            }
+        }
+
+        listView.adapter = adapter
+        updateHeaderAndButtons()
+
+        btnSelectAll.setOnClickListener {
+            if (selectedUris.size == items.size) {
+                selectedUris.clear()
+            } else {
+                selectedUris.addAll(items.map { it.uri })
+            }
+            adapter.notifyDataSetChanged()
+            updateHeaderAndButtons()
+        }
+
+        btnDeleteSelected.setOnClickListener {
+            if (selectedUris.isEmpty()) return@setOnClickListener
+            val toDelete = selectedUris.toList()
+            AlertDialog.Builder(this)
+                .setTitle("Toplu Silme")
+                .setMessage("Seçilen ${toDelete.size} dosya kalıcı olarak silinsin mi?")
+                .setPositiveButton("Sil") { _, _ ->
+                    deleteMediaItems(toDelete) {
+                        selectedUris.clear()
+                        refreshList()
+                    }
+                }
+                .setNegativeButton("İptal", null)
+                .show()
+        }
+
+        btnOpenFolder.setOnClickListener { openDownloadFolder() }
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        dialog.show()
     }
 
     private fun openDownloadFolder() {

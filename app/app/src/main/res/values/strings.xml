@@ -1,11 +1,13 @@
 <resources>
     <string name="app_name">Video İndirici</string>
     <string name="api_info">Bu uygulama herkese açık <b>serviceName</b> API hizmetini kullanır. Uygulama bağımsızdır ve API sağlayıcısıyla ilişkili değildir.</string>
-    <string name="platforms">YouTube Shorts, TikTok, Facebook (Herkese açık içerikler), Instagram, Twitter (X), Snapchat, Reddit, Pinterest, Twitch ve daha fazlası</string>
-    <string name="tap_to_download">İndirmek İçin Butona Bas</string>
+    <string name="platforms">YouTube (Shorts ve videolar), Instagram, TikTok, Facebook (Herkese açık içerikler), Twitter (X), Pinterest, Reddit, Snapchat, Twitch, SoundCloud, Vimeo, Dailymotion, VK</string>
+    <string name="tap_to_download">Linki kopyala sonra butona bas</string>
     <string name="download_button_desc">Videoyu İndir</string>
     <string name="loading_desc">İndiriliyor</string>
     <string name="videos">Videolar</string>
     <string name="back">Geri</string>
     <string name="exit">Çıkış</string>
+    <string name="supported_platforms_title">Desteklenen Platformlar</string>
+    <string name="supported_platforms_list">• YouTube (Shorts ve videolar)\n• Instagram\n• TikTok\n• Facebook (Herkese açık içerikler)\n• Twitter (X)\n• Pinterest\n• Reddit\n• Snapchat\n• Twitch\n• SoundCloud\n• Vimeo\n• Dailymotion\n• VK</string>
 </resources>

@@ -223,6 +223,19 @@
         </com.google.android.material.chip.ChipGroup>
 
         <TextView
+            android:id="@+id/platformsText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="?attr/selectableItemBackground"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            android:text="@string/supported_platforms_title"
+            android:textColor="#80FFB0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/downloadInfoText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
