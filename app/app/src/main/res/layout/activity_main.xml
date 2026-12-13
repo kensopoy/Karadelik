@@ -4,17 +4,68 @@
     android:id="@+id/main_layout"
     android:keepScreenOn="true"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="#030804">
 
-    <com.jetradarmobile.snowfall.SnowfallView
-        android:id="@+id/snowfallView"
+    <com.dkajan.blackhole.MatrixRainView
+        android:id="@+id/matrixRainView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:snowflakeSizeMax="5dp"
-        app:snowflakeSizeMin="2dp"
-        app:snowflakeSpeedMax="2"
-        app:snowflakeSpeedMin="1"
-        app:snowflakesNum="40" />
+        android:layout_height="match_parent" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/backButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_alignParentStart="true"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
+            android:text="@string/back"
+            android:textColor="#00FF66"
+            android:textSize="13sp"
+            app:backgroundTint="#CC08120A"
+            app:cornerRadius="20dp"
+            app:icon="@drawable/ic_back"
+            app:iconPadding="6dp"
+            app:iconSize="18dp"
+            app:iconTint="#00FF66"
+            app:strokeColor="#00FF66"
+            app:strokeWidth="1.5dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/exitButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_alignParentEnd="true"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
+            android:text="@string/exit"
+            android:textColor="#FF6B6B"
+            android:textSize="13sp"
+            app:backgroundTint="#CC1A0A0A"
+            app:cornerRadius="20dp"
+            app:icon="@drawable/ic_exit"
+            app:iconPadding="6dp"
+            app:iconSize="18dp"
+            app:iconTint="#FF6B6B"
+            app:strokeColor="#FF6B6B"
+            app:strokeWidth="1.5dp" />
+
+    </RelativeLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -40,14 +91,14 @@
                 android:insetTop="0dp"
                 android:insetRight="0dp"
                 android:insetBottom="0dp"
-                app:backgroundTint="#111116"
+                app:backgroundTint="#E6080D09"
                 app:cornerRadius="84dp"
                 app:icon="@drawable/download"
                 app:iconGravity="textStart"
                 app:iconPadding="0dp"
                 app:iconSize="64dp"
-                app:iconTint="?attr/colorPrimary"
-                app:strokeColor="?attr/colorPrimary"
+                app:iconTint="#00FF66"
+                app:strokeColor="#00FF66"
                 app:strokeWidth="3dp" />
 
             <ImageView
@@ -65,9 +116,14 @@
             android:id="@+id/statusText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
+            android:shadowColor="#000000"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="6"
             android:text="@string/tap_to_download"
             android:textAlignment="center"
+            android:textColor="#FFFFFF"
             android:textSize="16sp"
             android:textStyle="bold"
             android:visibility="visible" />
@@ -76,7 +132,7 @@
             android:id="@+id/formatChipGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             app:selectionRequired="true"
             app:singleSelection="true">
 
@@ -86,14 +142,24 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="Video" />
+                android:text="Video"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipMp3"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="MP3 (Ses)" />
+                android:text="MP3 (Ses)"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
         </com.google.android.material.chip.ChipGroup>
 
@@ -101,7 +167,7 @@
             android:id="@+id/qualityChipGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             app:selectionRequired="true"
             app:singleSelection="true">
 
@@ -111,28 +177,48 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="Maks" />
+                android:text="Maks"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip1080"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="1080p" />
+                android:text="1080p"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip720"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="720p" />
+                android:text="720p"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip480"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="480p" />
+                android:text="480p"
+                android:textColor="#FFFFFF"
+                app:checkedIconTint="#00FF66"
+                app:chipBackgroundColor="#CC08120A"
+                app:chipStrokeColor="#00FF66"
+                app:chipStrokeWidth="1dp" />
 
         </com.google.android.material.chip.ChipGroup>
 
@@ -142,6 +228,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text=""
+            android:textColor="#B8FFD0"
             android:textSize="14sp"
             android:visibility="gone" />
 
@@ -152,6 +239,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:max="100"
+            android:progressTint="#00FF66"
             android:visibility="gone" />
 
         <TextView
@@ -160,9 +248,34 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="0%"
+            android:textColor="#00FF66"
             android:textSize="13sp"
             android:visibility="gone" />
 
     </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/videosButton"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="46dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="20dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="22dp"
+        android:text="@string/videos"
+        android:textColor="#00FF66"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:backgroundTint="#E608120A"
+        app:cornerRadius="23dp"
+        app:icon="@drawable/ic_video"
+        app:iconPadding="8dp"
+        app:iconSize="20dp"
+        app:iconTint="#00FF66"
+        app:strokeColor="#00FF66"
+        app:strokeWidth="1.5dp" />
 
 </FrameLayout>

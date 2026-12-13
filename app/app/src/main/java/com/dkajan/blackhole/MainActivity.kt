@@ -3,12 +3,16 @@ package com.dkajan.blackhole
 import android.annotation.SuppressLint
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import android.util.Patterns
 import android.util.TypedValue
@@ -24,6 +28,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
@@ -32,9 +37,7 @@ import com.bumptech.glide.Glide
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
-import com.jetradarmobile.snowfall.SnowfallView
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 class MainActivity : AppCompatActivity() {
 
@@ -43,45 +46,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipMp3: Chip
     private lateinit var qualityChipGroup: ChipGroup
 
+    private data class SavedMediaItem(
+        val title: String,
+        val uri: Uri,
+        val isAudio: Boolean
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val snowView = findViewById<SnowfallView>(R.id.snowfallView)
-
-        val today = Calendar.getInstance()
-        val month = today.get(Calendar.MONTH)
-        val day = today.get(Calendar.DAY_OF_MONTH)
-
-        val showSnow = (month == Calendar.NOVEMBER && day >= 15) ||
-                month == Calendar.DECEMBER ||
-                (month == Calendar.JANUARY && day <= 6)
-
-        snowView.visibility = if (showSnow) View.VISIBLE else View.GONE
-
-        val isDarkTheme = (resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!isDarkTheme) {
-                window.decorView.systemUiVisibility = 0
-            } else {
-                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!isDarkTheme) {
-                window.decorView.systemUiVisibility =
-                    window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
-            } else {
-                window.decorView.systemUiVisibility =
-                    window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            }
-        }
+        window.statusBarColor = Color.parseColor("#030804")
+        window.navigationBarColor = Color.parseColor("#030804")
 
         val downloadButton: Button = findViewById(R.id.downloadButton)
+        val backButton: Button = findViewById(R.id.backButton)
+        val exitButton: Button = findViewById(R.id.exitButton)
+        val videosButton: Button = findViewById(R.id.videosButton)
         val progressBar: ProgressBar = findViewById(R.id.progressBar)
         val percentText: TextView = findViewById(R.id.percentText)
         val statusText: TextView = findViewById(R.id.statusText)
@@ -90,6 +71,18 @@ class MainActivity : AppCompatActivity() {
         val formatChipGroup: ChipGroup = findViewById(R.id.formatChipGroup)
         chipMp3 = findViewById(R.id.chipMp3)
         qualityChipGroup = findViewById(R.id.qualityChipGroup)
+
+        backButton.setOnClickListener {
+            onBackPressedDispatcher.onBackPressed()
+        }
+
+        exitButton.setOnClickListener {
+            finishAffinity()
+        }
+
+        videosButton.setOnClickListener {
+            showDownloadedMediaDialog()
+        }
 
         formatChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             val isMp3 = checkedIds.contains(R.id.chipMp3)
@@ -242,6 +235,134 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun queryDownloadedMedia(): List<SavedMediaItem> {
+        val items = mutableListOf<SavedMediaItem>()
+        val resolver = contentResolver
+
+        val videoUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+
+        val audioUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME
+        )
+
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        } else {
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+        }
+        val selectionArgs = arrayOf("%Video İndirici%")
+
+        try {
+            resolver.query(
+                videoUri,
+                projection,
+                selection,
+                selectionArgs,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val name = cursor.getString(nameCol) ?: "Video"
+                    items.add(SavedMediaItem("🎬 $name", ContentUris.withAppendedId(videoUri, id), false))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Video query error: ${e.message}")
+        }
+
+        try {
+            resolver.query(
+                audioUri,
+                projection,
+                selection,
+                selectionArgs,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val name = cursor.getString(nameCol) ?: "Ses (MP3)"
+                    items.add(SavedMediaItem("🎵 $name", ContentUris.withAppendedId(audioUri, id), true))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Audio query error: ${e.message}")
+        }
+
+        return items
+    }
+
+    private fun showDownloadedMediaDialog() {
+        val items = queryDownloadedMedia()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Videolar & İndirilenler")
+
+        if (items.isEmpty()) {
+            builder.setMessage("Henüz indirilen video veya MP3 bulunamadı.\n\nKayıt klasörleri:\n• Movies/Video İndirici\n• Music/Video İndirici")
+        } else {
+            val labels = items.map { it.title }.toTypedArray()
+            builder.setItems(labels) { _, which ->
+                val selected = items[which]
+                val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(selected.uri, if (selected.isAudio) "audio/*" else "video/*")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try {
+                    startActivity(openIntent)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Dosya açılamadı.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        builder.setNeutralButton("Klasörü Aç") { _, _ ->
+            openDownloadFolder()
+        }
+        builder.setPositiveButton("Kapat", null)
+        builder.show()
+    }
+
+    private fun openDownloadFolder() {
+        try {
+            val moviesUri = Uri.parse(
+                "content://com.android.externalstorage.documents/document/primary:" +
+                    Uri.encode("${Environment.DIRECTORY_MOVIES}/Video İndirici")
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(moviesUri, "vnd.android.document/directory")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val galleryIntent = Intent(Intent.ACTION_VIEW).apply {
+                    type = "video/*"
+                }
+                startActivity(galleryIntent)
+            } catch (ex: Exception) {
+                Toast.makeText(
+                    this,
+                    "Kayıt yeri: Movies/Video İndirici",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     private fun getSelectedQuality(): String {
         return when (qualityChipGroup.checkedChipId) {
             R.id.chip1080 -> "1080"
@@ -262,31 +383,13 @@ class MainActivity : AppCompatActivity() {
 
         val snackbar = Snackbar.make(rootView, message, Snackbar.LENGTH_INDEFINITE)
 
-        val isDarkTheme = (resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-
         val backgroundColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!isDarkTheme) {
-                ContextCompat.getColor(this, android.R.color.system_accent1_500)
-            } else {
-                ContextCompat.getColor(this, android.R.color.system_accent1_200)
-            }
+            ContextCompat.getColor(this, android.R.color.system_accent1_500)
         } else {
-            if (!isDarkTheme) android.graphics.Color.parseColor("#6750A4")
-            else android.graphics.Color.parseColor("#D0BCFF")
+            Color.parseColor("#0D2614")
         }
 
-        val actionTextColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!isDarkTheme) {
-                ContextCompat.getColor(this, android.R.color.system_accent1_200)
-            } else {
-                ContextCompat.getColor(this, android.R.color.system_accent1_500)
-            }
-        } else {
-            if (!isDarkTheme) android.graphics.Color.WHITE
-            else android.graphics.Color.parseColor("#381E72")
-        }
+        val actionTextColor = Color.parseColor("#00FF66")
 
         val snackbarView = snackbar.view
 
@@ -294,7 +397,7 @@ class MainActivity : AppCompatActivity() {
         params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         params.bottomMargin = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
-            10f,
+            76f,
             resources.displayMetrics
         ).toInt()
         snackbarView.layoutParams = params

@@ -69,12 +69,6 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
             _isButtonEnabled.postValue(false)
 
             try {
-                if (videoUrl.contains("youtube.com") && !videoUrl.contains("/shorts/")) {
-                    _downloadStatus.postValue("Yalnızca YouTube Shorts desteklenmektedir!")
-                    _isButtonEnabled.postValue(true)
-                    return@launch
-                }
-
                 val jsonBody = JsonObject().apply {
                     addProperty("url", videoUrl)
                     if (isAudioOnly) {
