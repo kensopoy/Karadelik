@@ -98,7 +98,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                 val responseBody = response.body?.string()
                 val cobaltResponse = gson.fromJson(responseBody, JsonObject::class.java)
                 val downloadUrl = cobaltResponse.get("url")?.asString
-                val filename = cobaltResponse.get("filename")?.asString ?: "video.mp4"
+                val rawFilename = cobaltResponse.get("filename")?.asString; val filename = if (rawFilename.isNullOrBlank()) "Video İndirici.mp4" else "Video İndirici - $rawFilename"
 
                 if (downloadUrl != null) {
                     _isDownloading.postValue(true)
@@ -140,7 +140,7 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                     put(MediaStore.Video.Media.DISPLAY_NAME, filename)
                     put(MediaStore.Video.Media.MIME_TYPE, body.contentType()?.toString() ?: "video/mp4")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + File.separator + "BlackHole")
+                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + File.separator + "Video İndirici")
                     }
                 }
 
