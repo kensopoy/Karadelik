@@ -98,7 +98,12 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
                 val responseBody = response.body?.string()
                 val cobaltResponse = gson.fromJson(responseBody, JsonObject::class.java)
                 val downloadUrl = cobaltResponse.get("url")?.asString
-                val rawFilename = cobaltResponse.get("filename")?.asString; val filename = if (rawFilename.isNullOrBlank()) "Video İndirici.mp4" else "Video İndirici - $rawFilename"
+                val rawFilename = cobaltResponse.get("filename")?.asString
+                val filename = if (rawFilename.isNullOrBlank()) {
+                    "Video İndirici_${System.currentTimeMillis()}.mp4"
+                } else {
+                    "Video İndirici - $rawFilename"
+                }
 
                 if (downloadUrl != null) {
                     _isDownloading.postValue(true)
