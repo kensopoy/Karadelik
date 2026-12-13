@@ -31,17 +31,17 @@ jobs:
 
       - name: Rename APK
         working-directory: .
-        run: cp app/app/build/outputs/apk/debug/app-debug.apk Video-Indirici-v0.06.apk
+        run: cp app/app/build/outputs/apk/debug/app-debug.apk Video-Indirici-v0.08.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Video-Indirici-v0.06-APK
-          path: Video-Indirici-v0.06.apk
+          name: Video-Indirici-v0.08-APK
+          path: Video-Indirici-v0.08.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.06
-          name: Video İndirici v0.06
-          files: Video-Indirici-v0.06.apk
+          tag_name: v0.08
+          name: Video İndirici v0.08
+          files: Video-Indirici-v0.08.apk

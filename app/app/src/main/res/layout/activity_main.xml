@@ -31,27 +31,6 @@
                 android:layout_height="wrap_content">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/backButton"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_alignParentStart="true"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="@string/back"
-                    android:textColor="#064E33"
-                    android:textSize="13sp"
-                    app:backgroundTint="#FAF5E8"
-                    app:cornerRadius="19dp"
-                    app:icon="@drawable/ic_back"
-                    app:iconPadding="4dp"
-                    app:iconSize="16dp"
-                    app:iconTint="#064E33"
-                    app:strokeColor="#064E33"
-                    app:strokeWidth="1.2dp" />
-
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/exitButton"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
@@ -383,6 +362,19 @@
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/authorText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:text="Onur Ceylan"
+                android:textColor="#052E1E"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/videosButton"

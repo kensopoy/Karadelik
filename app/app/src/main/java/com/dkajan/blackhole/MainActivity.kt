@@ -1,5 +1,6 @@
 package com.dkajan.blackhole
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ClipDescription
@@ -7,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -41,6 +43,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
@@ -55,12 +58,23 @@ class MainActivity : AppCompatActivity() {
 
     private var isAudioOnly = false
     private var selectedQuality = "max"
+    private var lastCapturedUrl: String? = null
+    private var isCurrentlyDownloading = false
     private var onMediaDeletedCallback: (() -> Unit)? = null
 
+    private lateinit var clipboardManager: ClipboardManager
     private lateinit var btnFormatVideo: MaterialButton
     private lateinit var btnFormatMp3: MaterialButton
     private lateinit var qualityCard: MaterialCardView
     private lateinit var qualityButtons: List<Pair<MaterialButton, String>>
+
+    private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        checkAndCaptureClipboardLink()
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> }
 
     private val deleteLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -85,11 +99,16 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.parseColor("#043B24")
         window.navigationBarColor = Color.parseColor("#043B24")
 
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboardManager.addPrimaryClipChangedListener(clipChangedListener)
+
+        requestNecessaryPermissions()
+
         val downloadCard: MaterialCardView = findViewById(R.id.downloadButton)
         val statusIcon: ImageView = findViewById(R.id.statusIcon)
-        val backButton: Button = findViewById(R.id.backButton)
         val exitButton: Button = findViewById(R.id.exitButton)
         val videosButton: Button = findViewById(R.id.videosButton)
+        val authorText: TextView = findViewById(R.id.authorText)
         val progressBar: ProgressBar = findViewById(R.id.progressBar)
         val percentText: TextView = findViewById(R.id.percentText)
         val statusText: TextView = findViewById(R.id.statusText)
@@ -127,16 +146,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        backButton.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
         exitButton.setOnClickListener {
             finishAffinity()
         }
 
         videosButton.setOnClickListener {
             showDownloadedMediaDialog()
+        }
+
+        authorText.setOnClickListener {
+            val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                data = Uri.parse("mailto:kensopoy@yandex.com")
+                putExtra(Intent.EXTRA_SUBJECT, "Video İndirici Hakkında")
+            }
+            try {
+                startActivity(Intent.createChooser(mailIntent, "E-posta Gönder"))
+            } catch (e: Exception) {
+                Toast.makeText(this, "E-posta uygulaması bulunamadı: kensopoy@yandex.com", Toast.LENGTH_LONG).show()
+            }
         }
 
         val platformsText: TextView = findViewById(R.id.platformsText)
@@ -185,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         viewModel.isDownloading.observe(this, Observer { isDownloading ->
+            isCurrentlyDownloading = isDownloading
             downloadCard.isEnabled = !isDownloading
 
             val viewsToAnimateIn = listOf(loadingGif, progressBar, percentText, downloadInfoText)
@@ -221,44 +249,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         downloadCard.setOnClickListener {
-            val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            if (clipboardManager.hasPrimaryClip() &&
-                clipboardManager.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
-            ) {
-                val clipText = clipboardManager.primaryClip?.getItemAt(0)?.text.toString()
-
-                if (clipText.isNotEmpty()) {
-                    val matcher = Patterns.WEB_URL.matcher(clipText)
-
-                    if (matcher.find()) {
-                        val foundUrl = matcher.group()
-
-                        lifecycleScope.launch {
-                            try {
-                                val finalUrl = if (foundUrl.contains("pinterest.com/i/")) {
-                                    viewModel.resolveRedirect(foundUrl)
-                                } else {
-                                    foundUrl
-                                }
-                                viewModel.downloadVideo(
-                                    videoUrl = finalUrl,
-                                    videoQuality = selectedQuality,
-                                    isAudioOnly = isAudioOnly
-                                )
-                            } catch (e: Exception) {
-                                Log.e("MainActivity", "Error resolving redirect: ${e.message}")
-                                Toast.makeText(this@MainActivity, "Bağlantı çözümlenemedi.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    } else {
-                        Toast.makeText(this, "Panoda geçerli bir bağlantı bulunamadı.", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    Toast.makeText(this, "Pano boş.", Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                Toast.makeText(this, "Panoda metin bulunmuyor.", Toast.LENGTH_SHORT).show()
-            }
+            startDownloadFromClipboard(showEmptyMessages = true)
         }
 
         viewModel.isButtonEnabled.observe(this) { enabled ->
@@ -273,6 +264,108 @@ class MainActivity : AppCompatActivity() {
         viewModel.downloadedMedia.observe(this) { media ->
             media?.let { (mediaUri, isAudio) ->
                 showMediaSnackbar(mediaUri, isAudio)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        clipboardManager.removePrimaryClipChangedListener(clipChangedListener)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            checkAndCaptureClipboardLink()
+        }
+    }
+
+    private fun requestNecessaryPermissions() {
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.READ_MEDIA_VIDEO)
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.READ_MEDIA_AUDIO)
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    private fun checkAndCaptureClipboardLink() {
+        if (isCurrentlyDownloading) return
+        try {
+            if (clipboardManager.hasPrimaryClip() &&
+                clipboardManager.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
+            ) {
+                val clipText = clipboardManager.primaryClip?.getItemAt(0)?.text?.toString() ?: return
+                val matcher = Patterns.WEB_URL.matcher(clipText)
+                if (matcher.find()) {
+                    val foundUrl = matcher.group()
+                    if (foundUrl != lastCapturedUrl) {
+                        lastCapturedUrl = foundUrl
+                        Toast.makeText(this, "Kopyalanan bağlantı yakalandı!", Toast.LENGTH_SHORT).show()
+                        triggerDownload(foundUrl)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Clipboard auto-capture error: ${e.message}")
+        }
+    }
+
+    private fun startDownloadFromClipboard(showEmptyMessages: Boolean) {
+        if (clipboardManager.hasPrimaryClip() &&
+            clipboardManager.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
+        ) {
+            val clipText = clipboardManager.primaryClip?.getItemAt(0)?.text.toString()
+
+            if (clipText.isNotEmpty()) {
+                val matcher = Patterns.WEB_URL.matcher(clipText)
+
+                if (matcher.find()) {
+                    val foundUrl = matcher.group()
+                    lastCapturedUrl = foundUrl
+                    triggerDownload(foundUrl)
+                } else if (showEmptyMessages) {
+                    Toast.makeText(this, "Panoda geçerli bir bağlantı bulunamadı.", Toast.LENGTH_SHORT).show()
+                }
+            } else if (showEmptyMessages) {
+                Toast.makeText(this, "Pano boş.", Toast.LENGTH_SHORT).show()
+            }
+        } else if (showEmptyMessages) {
+            Toast.makeText(this, "Panoda metin bulunmuyor.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun triggerDownload(foundUrl: String) {
+        lifecycleScope.launch {
+            try {
+                val finalUrl = if (foundUrl.contains("pinterest.com/i/")) {
+                    viewModel.resolveRedirect(foundUrl)
+                } else {
+                    foundUrl
+                }
+                viewModel.downloadVideo(
+                    videoUrl = finalUrl,
+                    videoQuality = selectedQuality,
+                    isAudioOnly = isAudioOnly
+                )
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Error resolving redirect: ${e.message}")
+                Toast.makeText(this@MainActivity, "Bağlantı çözümlenemedi.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -654,6 +747,7 @@ class MainActivity : AppCompatActivity() {
 
         snackbarView.background = backgroundDrawable
         snackbar.setBackgroundTint(backgroundColor)
+        snackbar.setTextColor(Color.WHITE)
         snackbar.setActionTextColor(actionTextColor)
 
         val closeAnimation = {
@@ -703,22 +797,8 @@ class MainActivity : AppCompatActivity() {
                 val matcher = Patterns.WEB_URL.matcher(sharedText)
                 if (matcher.find()) {
                     val foundUrl = matcher.group()
-                    lifecycleScope.launch {
-                        try {
-                            val finalUrl = if (foundUrl.contains("pinterest.com/i/")) {
-                                viewModel.resolveRedirect(foundUrl)
-                            } else foundUrl
-
-                            viewModel.downloadVideo(
-                                videoUrl = finalUrl,
-                                videoQuality = selectedQuality,
-                                isAudioOnly = isAudioOnly
-                            )
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "Error resolving redirect: ${e.message}")
-                            Toast.makeText(this@MainActivity, "Bağlantı çözümlenemedi.", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    lastCapturedUrl = foundUrl
+                    triggerDownload(foundUrl)
                 } else {
                     Toast.makeText(this, "Paylaşılan metin geçerli bir bağlantı içermiyor.", Toast.LENGTH_SHORT).show()
                 }
