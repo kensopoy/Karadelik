@@ -266,16 +266,26 @@ class MainActivity : AppCompatActivity() {
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-        val backgroundColor = if (!isDarkTheme) {
-            ContextCompat.getColor(this, android.R.color.system_accent1_500)
+        val backgroundColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!isDarkTheme) {
+                ContextCompat.getColor(this, android.R.color.system_accent1_500)
+            } else {
+                ContextCompat.getColor(this, android.R.color.system_accent1_200)
+            }
         } else {
-            ContextCompat.getColor(this, android.R.color.system_accent1_200)
+            if (!isDarkTheme) android.graphics.Color.parseColor("#6750A4")
+            else android.graphics.Color.parseColor("#D0BCFF")
         }
 
-        val actionTextColor = if (!isDarkTheme) {
-            ContextCompat.getColor(this, android.R.color.system_accent1_200)
+        val actionTextColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!isDarkTheme) {
+                ContextCompat.getColor(this, android.R.color.system_accent1_200)
+            } else {
+                ContextCompat.getColor(this, android.R.color.system_accent1_500)
+            }
         } else {
-            ContextCompat.getColor(this, android.R.color.system_accent1_500)
+            if (!isDarkTheme) android.graphics.Color.WHITE
+            else android.graphics.Color.parseColor("#381E72")
         }
 
         val snackbarView = snackbar.view
